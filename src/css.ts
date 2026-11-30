@@ -13,7 +13,7 @@ import postcss from 'postcss';
 import uaStyle from './ua-style.css?raw';
 import { rewriteSelector } from './selector.ts';
 
-const styleId = 'fp-inpage-ua-style';
+const styleId = 'fullscreen-in-page-ua-style';
 
 /* -------------------------------- 注入 UA --------------------------------- */
 
