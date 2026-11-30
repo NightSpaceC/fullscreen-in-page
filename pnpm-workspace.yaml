@@ -1,0 +1,2 @@
+allowBuilds:
+  eslint-plugin-id-match@https://codeload.github.com/NightSpaceC/eslint-plugin-id-match/tar.gz/a590acd98c13aaa77ec598bb3d67cc13ca864112: true
