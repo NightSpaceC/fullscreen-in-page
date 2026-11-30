@@ -1,34 +1,19 @@
 /**
  * css.ts — CSS 侧的透明替换。
  *
- * 1. 注入改造后的 UA 样式表；
- * 2. 重写 selector 文本里的 :fullscreen（含前缀变体）→ .fp-fullscreen；
- *    覆盖对象：
+ * 1. 注入改造后的 UA 样式表（ua-style.css）；
+ * 2. 用 PostCSS 解析完整 CSS、css-selector-parser 解析选择器，把标准伪类
+ *    :fullscreen 精确替换为 .fp-fullscreen。覆盖对象：
  *    - 现有及后续新增的 <style> 内容（MutationObserver）
  *    - <link rel=stylesheet>：同源 / CORS 可 fetch 时替换为等价 <style>，
  *      否则放弃（罕见情形，不破坏站点）
  *    - 涉及选择器的 DOM API（querySelector / matches / closest 等）
  */
-import { uaStyle } from './ua-style.ts';
+import postcss from 'postcss';
+import uaStyle from './ua-style.css?raw';
+import { rewriteSelector } from './selector.ts';
 
 const styleId = 'fp-inpage-ua-style';
-
-/* ------------------------------ 选择器重写 -------------------------------- */
-
-/**
- * 匹配 :fullscreen / :fullscreen-ancestor 及带浏览器前缀的变体
- * （:-webkit-full-screen 等）。前瞻断言保证已替换的类名不重复处理。
- */
-const pseudoRe = /:((?:-[a-z]+-)?full(?:screen|-screen))(-ancestor)?(?=[\s,{[]|::|$|[)>+~*:#.])/giu;
-
-const rewriteSelector = (selector: string): string => selector.replace(pseudoRe, (_match, _name: string, ancestor?: string) => (typeof ancestor === 'string' ? '.fp-fullscreen-ancestor' : '.fp-fullscreen'));
-
-const rewriteCssText = (css: string): string =>
-  // CSS 文本层面不做词法解析：:fullscreen 仅在选择器里合法，全文替换
-  // 的误伤率可忽略。
-  rewriteSelector(css);
-
-const containsFullscreenPseudo = (s: string): boolean => /(?:-[a-z]+-)?full(?:screen|-screen)/iu.test(s);
 
 /* -------------------------------- 注入 UA --------------------------------- */
 
@@ -49,7 +34,7 @@ const rewriteRuleList = (rules: CSSRuleList, depth = 0): void => {
     cssRules?: CSSRuleList;
   })[]) {
     try {
-      if (typeof rule.selectorText === 'string' && containsFullscreenPseudo(rule.selectorText)) {
+      if (typeof rule.selectorText === 'string' && /:fullscreen/iu.test(rule.selectorText)) {
         const rewritten = rewriteSelector(rule.selectorText);
         if (rewritten !== rule.selectorText) {
           rule.selectorText = rewritten;
@@ -75,6 +60,25 @@ const rewriteSheet = (sheet: CSSStyleSheet): void => {
 };
 
 const noop = (): void => {};
+
+/* --------------------------- CSS 文本重写（PostCSS） ----------------------- */
+
+const rewriteCssText = (css: string): string => {
+  try {
+    const root = postcss.parse(css);
+    root.walkRules(rule => {
+      const rewritten = rewriteSelector(rule.selector);
+      if (rewritten !== rule.selector) {
+        rule.selector = rewritten;
+      }
+    });
+    return root.toString();
+  } catch {
+    return css; // PostCSS 解析失败：保留原文，不干扰站点。
+  }
+};
+
+const containsFullscreenPseudo = (css: string): boolean => /:fullscreen/iu.test(css);
 
 const processLinkElement = (link: HTMLLinkElement): void => {
   if ('fpRewritten' in link.dataset) return;
@@ -158,7 +162,7 @@ const installStyleObserver = (doc: Document): MutationObserver => {
 /* --------------------------- 选择器 API hook ------------------------------- */
 
 const rewriteSelectorArgs = (args: unknown[]): unknown[] => {
-  if (args.length > 0 && typeof args[0] === 'string' && containsFullscreenPseudo(args[0])) {
+  if (args.length > 0 && typeof args[0] === 'string' && /:fullscreen/iu.test(args[0])) {
     return [rewriteSelector(args[0]), ...args.slice(1)];
   }
   return args;
@@ -203,4 +207,4 @@ const installCss = (win: typeof window, doc: Document): void => {
   installSelectorHooks(win);
 };
 
-export { rewriteSelector, containsFullscreenPseudo, injectUaStyle, installCss };
+export { rewriteSelector, containsFullscreenPseudo, rewriteCssText, injectUaStyle, installCss };

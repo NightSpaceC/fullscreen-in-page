@@ -1,12 +1,11 @@
 /**
  * core.ts — 页面内全屏状态机。
  *
- * 每个文档维护一个「fullscreen 元素」，切换时同步 fp-fullscreen /
- * fp-fullscreen-ancestor 类，并按规范派发 fullscreenchange / fullscreenerror。
+ * 每个文档维护一个「fullscreen 元素」，切换时同步 fp-fullscreen 类，
+ * 并按规范派发 fullscreenchange / fullscreenerror。
  */
 
 export const fpClass = 'fp-fullscreen';
-export const fpAncestorClass = 'fp-fullscreen-ancestor';
 
 interface StateHooks {
   /** 进入全屏后回调（本帧），el 为新 fullscreen 元素 */
@@ -65,20 +64,10 @@ const getFullscreenEnabled = (doc: Document): boolean => {
 
 const addClasses = (el: Element): void => {
   el.classList.add(fpClass);
-  let p: Element | null = el.parentElement;
-  while (p !== null) {
-    p.classList.add(fpAncestorClass);
-    p = p.parentElement;
-  }
 };
 
 const removeClasses = (el: Element): void => {
   el.classList.remove(fpClass);
-  let p: Element | null = el.parentElement;
-  while (p !== null) {
-    p.classList.remove(fpAncestorClass);
-    p = p.parentElement;
-  }
 };
 
 /* -------------------------------- 事件 ------------------------------------ */

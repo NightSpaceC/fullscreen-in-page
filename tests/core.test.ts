@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { exitFullscreen, getFullscreenElement, getFullscreenEnabled, requestFullscreen } from '../src/core.ts';
-import { rewriteSelector, installCss } from '../src/css.ts';
+import { rewriteSelector, installCss, rewriteCssText } from '../src/css.ts';
 import { installHooks } from '../src/hooks.ts';
 
 beforeEach(() => {
@@ -17,19 +17,25 @@ const flush = (): Promise<void> =>
 describe('rewriteSelector', () => {
   it.each([
     [':fullscreen', '.fp-fullscreen'],
-    [':fullscreen-ancestor', '.fp-fullscreen-ancestor'],
-    [':-webkit-full-screen', '.fp-fullscreen'],
-    [':-webkit-full-screen-ancestor', '.fp-fullscreen-ancestor'],
-    ['video:-webkit-full-screen, audio:-webkit-full-screen', 'video.fp-fullscreen, audio.fp-fullscreen'],
-    [':root:-webkit-full-screen-ancestor', ':root.fp-fullscreen-ancestor'],
+    ['video:fullscreen, audio:fullscreen', 'video.fp-fullscreen, audio.fp-fullscreen'],
     ['div:not(:fullscreen) span', 'div:not(.fp-fullscreen) span'],
+    ['div:is(:fullscreen):hover', 'div:is(.fp-fullscreen):hover'],
     ['div:fullscreen:hover', 'div.fp-fullscreen:hover'],
     ['div:fullscreen a', 'div.fp-fullscreen a'],
-    ['div:fullscreenx', 'div:fullscreenx'], // 非完整伪类，不动
+    ['div:fullscreenx', 'div:fullscreenx'], // 非标准伪类，不动
+    [':-webkit-full-screen', ':-webkit-full-screen'], // 私有扩展，不动
+    [':-moz-full-screen', ':-moz-full-screen'], // 私有扩展，不动
     ['.my-fullscreen', '.my-fullscreen'], // 无冒号，不动
+    ['[title="a:fullscreen"]', '[title="a:fullscreen"]'], // 属性值里的字符串，不动
     ['div:fullscreen, span:fullscreen', 'div.fp-fullscreen, span.fp-fullscreen'],
+    [':fullscreen:not(:fullscreen)', '.fp-fullscreen:not(.fp-fullscreen)'],
   ])('%s → %s', (input, expected) => {
     expect(rewriteSelector(input)).toBe(expected);
+  });
+
+  it('解析失败时原样返回（不干扰站点）', () => {
+    const broken = 'div:fullscreen[';
+    expect(rewriteSelector(broken)).toBe(broken);
   });
 });
 
@@ -42,8 +48,8 @@ describe('requestFullscreen / exitFullscreen', () => {
     await p;
     expect(getFullscreenElement(document)).toBe(div);
     expect(div.classList.contains('fp-fullscreen')).toBe(true);
-    expect(document.documentElement.classList.contains('fp-fullscreen-ancestor')).toBe(true);
-    expect(document.body.classList.contains('fp-fullscreen-ancestor')).toBe(true);
+    expect(document.documentElement.className).not.toContain('fp-');
+    expect(document.body.className).not.toContain('fp-');
   });
 
   it('切换全屏元素时清理旧类', async () => {
@@ -56,7 +62,6 @@ describe('requestFullscreen / exitFullscreen', () => {
     expect(b.classList.contains('fp-fullscreen')).toBe(true);
     await exitFullscreen(document);
     expect(b.classList.contains('fp-fullscreen')).toBe(false);
-    expect(document.documentElement.classList.contains('fp-fullscreen-ancestor')).toBe(false);
   });
 
   it('fullscreenchange 在元素上派发并冒泡到 document', async () => {
@@ -157,11 +162,26 @@ describe('CSS rewriting integration', () => {
   it('后续 JS 添加的 style 标签被重写（MutationObserver）', async () => {
     installCss(window, document);
     const style = document.createElement('style');
-    style.textContent = 'video:-webkit-full-screen { width: 100%; }';
+    style.textContent = 'video:fullscreen { width: 100%; }';
     document.head.appendChild(style);
     await flush();
     expect(style.textContent).toContain('video.fp-fullscreen');
-    expect(style.textContent).not.toContain('-webkit-full-screen');
+    expect(style.textContent).not.toContain(':fullscreen');
+  });
+
+  it('PostCSS 处理完整 CSS：嵌套 at-rule 与格式保留', () => {
+    const css = '@media (min-width: 100px) {\n  div:fullscreen { color: red; }\n}\nspan::before { content: "x"; }\n';
+    const out = rewriteCssText(css);
+    expect(out).toContain('div.fp-fullscreen');
+    expect(out).not.toContain(':fullscreen');
+    expect(out).toContain('@media (min-width: 100px)');
+    expect(out).toContain('span::before');
+    expect(out).toContain('content: "x"');
+  });
+
+  it('PostCSS 解析失败时保留原文', () => {
+    const broken = 'div:fullscreen { color: red; }}}}';
+    expect(rewriteCssText(broken)).toBe(broken);
   });
 
   it('querySelector 对 :fullscreen 选择器生效（端到端）', async () => {
