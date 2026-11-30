@@ -4,16 +4,16 @@
  * 通知更上层。父帧退出时反向通知子帧退出。
  *
  * 协议（postMessage，marker 校验，只信任直接父帧与直接子帧）：
- *   子→父  { marker, type: 'enter' | 'exit' }
- *   父→子  { marker, type: 'exit-request' }
+ *   子→父  { marker, type: 'enter' | 'exit-from-child' }
+ *   父→子  { marker, type: 'exit-from-father' }
  */
 import { exitFullscreen, getFullscreenElement, requestFullscreen, setStateHooks } from './core.ts';
 
-const fpMsgMarker = '__fp-in-page__';
+const fpMsgMarker = 'fullscreen-in-page';
 
 interface FpMessage {
   marker: typeof fpMsgMarker;
-  type: 'enter' | 'exit' | 'exit-request';
+  type: 'enter' | 'exit-from-child' | 'exit-from-father';
 }
 
 const isFpMessage = (data: unknown): data is FpMessage => {
@@ -43,10 +43,10 @@ const installFrames = (win: typeof window, doc: Document): void => {
       if (hasParent) parent.postMessage({ marker: fpMsgMarker, type: 'enter' }, '*');
     },
     onExit(prevEl) {
-      if (hasParent) parent.postMessage({ marker: fpMsgMarker, type: 'exit' }, '*');
+      if (hasParent) parent.postMessage({ marker: fpMsgMarker, type: 'exit-from-child' }, '*');
       // 本帧退出时，反向通知由子帧触发的全屏一并退出。
       if (prevEl instanceof HTMLIFrameElement && prevEl.contentWindow !== null) {
-        prevEl.contentWindow.postMessage({ marker: fpMsgMarker, type: 'exit-request' }, '*');
+        prevEl.contentWindow.postMessage({ marker: fpMsgMarker, type: 'exit-from-father' }, '*');
       }
     },
   });
@@ -57,7 +57,7 @@ const installFrames = (win: typeof window, doc: Document): void => {
 
     if (event.source === parent) {
       // 父→子：要求本帧退出全屏。
-      if (event.data.type === 'exit-request' && getFullscreenElement(doc) !== null) {
+      if (event.data.type === 'exit-from-father' && getFullscreenElement(doc) !== null) {
         exitFullscreen(doc).catch(catchIgnore);
       }
       return;
@@ -68,7 +68,7 @@ const installFrames = (win: typeof window, doc: Document): void => {
     if (iframe === null) return;
     if (event.data.type === 'enter') {
       if (getFullscreenElement(doc) !== iframe) requestFullscreen(doc, iframe).catch(catchIgnore);
-    } else if (event.data.type === 'exit') {
+    } else if (event.data.type === 'exit-from-child') {
       if (getFullscreenElement(doc) === iframe) exitFullscreen(doc).catch(catchIgnore);
     }
   });

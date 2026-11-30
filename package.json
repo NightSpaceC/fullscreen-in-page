@@ -1,5 +1,5 @@
 {
-  "name": "user-script-template",
+  "name": "fullscreen-in-page",
   "type": "module",
   "scripts": {
     "fmt": "prettier --write .",
