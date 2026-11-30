@@ -1,0 +1,193 @@
+import { beforeEach, describe, expect, it } from 'vitest';
+import { exitFullscreen, getFullscreenElement, getFullscreenEnabled, requestFullscreen } from '../src/core.ts';
+import { rewriteSelector, installCss } from '../src/css.ts';
+import { installHooks } from '../src/hooks.ts';
+
+beforeEach(() => {
+  document.body.innerHTML = '';
+  document.querySelectorAll('style, link').forEach(el => el.remove());
+  installHooks(window);
+});
+
+const flush = (): Promise<void> =>
+  new Promise<void>(resolve => {
+    setTimeout(resolve, 10);
+  });
+
+describe('rewriteSelector', () => {
+  it.each([
+    [':fullscreen', '.fp-fullscreen'],
+    [':fullscreen-ancestor', '.fp-fullscreen-ancestor'],
+    [':-webkit-full-screen', '.fp-fullscreen'],
+    [':-webkit-full-screen-ancestor', '.fp-fullscreen-ancestor'],
+    ['video:-webkit-full-screen, audio:-webkit-full-screen', 'video.fp-fullscreen, audio.fp-fullscreen'],
+    [':root:-webkit-full-screen-ancestor', ':root.fp-fullscreen-ancestor'],
+    ['div:not(:fullscreen) span', 'div:not(.fp-fullscreen) span'],
+    ['div:fullscreen:hover', 'div.fp-fullscreen:hover'],
+    ['div:fullscreen a', 'div.fp-fullscreen a'],
+    ['div:fullscreenx', 'div:fullscreenx'], // 非完整伪类，不动
+    ['.my-fullscreen', '.my-fullscreen'], // 无冒号，不动
+    ['div:fullscreen, span:fullscreen', 'div.fp-fullscreen, span.fp-fullscreen'],
+  ])('%s → %s', (input, expected) => {
+    expect(rewriteSelector(input)).toBe(expected);
+  });
+});
+
+describe('requestFullscreen / exitFullscreen', () => {
+  it('requestFullscreen 设置 fullscreenElement 并加类', async () => {
+    const div = document.createElement('div');
+    document.body.appendChild(div);
+    const p = requestFullscreen(document, div);
+    expect(getFullscreenElement(document)).toBeNull();
+    await p;
+    expect(getFullscreenElement(document)).toBe(div);
+    expect(div.classList.contains('fp-fullscreen')).toBe(true);
+    expect(document.documentElement.classList.contains('fp-fullscreen-ancestor')).toBe(true);
+    expect(document.body.classList.contains('fp-fullscreen-ancestor')).toBe(true);
+  });
+
+  it('切换全屏元素时清理旧类', async () => {
+    const a = document.createElement('div');
+    const b = document.createElement('div');
+    document.body.append(a, b);
+    await requestFullscreen(document, a);
+    await requestFullscreen(document, b);
+    expect(a.classList.contains('fp-fullscreen')).toBe(false);
+    expect(b.classList.contains('fp-fullscreen')).toBe(true);
+    await exitFullscreen(document);
+    expect(b.classList.contains('fp-fullscreen')).toBe(false);
+    expect(document.documentElement.classList.contains('fp-fullscreen-ancestor')).toBe(false);
+  });
+
+  it('fullscreenchange 在元素上派发并冒泡到 document', async () => {
+    const div = document.createElement('div');
+    document.body.appendChild(div);
+    const targets: EventTarget[] = [];
+    document.addEventListener('fullscreenchange', e => targets.push(e.target!));
+    await requestFullscreen(document, div);
+    expect(targets).toEqual([div]);
+  });
+
+  it('退出时事件派发在旧元素上', async () => {
+    const div = document.createElement('div');
+    document.body.appendChild(div);
+    await requestFullscreen(document, div);
+    const targets: EventTarget[] = [];
+    document.addEventListener('fullscreenchange', e => targets.push(e.target!));
+    await exitFullscreen(document);
+    expect(targets).toEqual([div]);
+    expect(getFullscreenElement(document)).toBeNull();
+  });
+
+  it('fullscreenEnabled 为 false 时 reject TypeError 并派发 fullscreenerror', async () => {
+    const iframe = document.createElement('iframe');
+    document.body.appendChild(iframe);
+    const innerDoc = iframe.contentDocument!;
+    // 无 allowfullscreen → 不可用
+    expect(getFullscreenEnabled(innerDoc)).toBe(false);
+    const errors: EventTarget[] = [];
+    innerDoc.addEventListener('fullscreenerror', e => errors.push(e.target!));
+    const el = innerDoc.createElement('div');
+    innerDoc.body!.appendChild(el);
+    await expect(requestFullscreen(innerDoc, el)).rejects.toThrow(TypeError);
+    await flush();
+    expect(errors.length).toBe(1);
+    expect(getFullscreenElement(innerDoc)).toBeNull();
+  });
+
+  it('allowfullscreen iframe 内 enabled 为 true', () => {
+    const iframe = document.createElement('iframe');
+    iframe.setAttribute('allowfullscreen', '');
+    document.body.appendChild(iframe);
+    expect(getFullscreenEnabled(iframe.contentDocument!)).toBe(true);
+  });
+
+  it('exitFullscreen 无全屏元素时 reject', async () => {
+    await expect(exitFullscreen(document)).rejects.toThrow(TypeError);
+  });
+
+  it('对已是全屏元素的元素重复请求直接 resolve', async () => {
+    const div = document.createElement('div');
+    document.body.appendChild(div);
+    await requestFullscreen(document, div);
+    await expect(requestFullscreen(document, div)).resolves.toBeUndefined();
+  });
+});
+
+describe('hooks', () => {
+  it('Document.fullscreenElement / Element.requestFullscreen / exitFullscreen 已被替换', async () => {
+    const div = document.createElement('div');
+    document.body.appendChild(div);
+    await div.requestFullscreen();
+    expect(document.fullscreenElement).toBe(div);
+    await document.exitFullscreen();
+    expect(document.fullscreenElement).toBeNull();
+  });
+
+  it('ShadowRoot.fullscreenElement 返回树内元素', async () => {
+    const host = document.createElement('div');
+    document.body.appendChild(host);
+    const root = host.attachShadow({ mode: 'open' });
+    const inner = document.createElement('span');
+    root.appendChild(inner);
+    await inner.requestFullscreen();
+    expect(root.fullscreenElement).toBe(inner);
+    expect(document.fullscreenElement).toBe(inner);
+    await document.exitFullscreen();
+    expect(root.fullscreenElement).toBeNull();
+  });
+
+  it('Document.fullscreenEnabled 反映 allowfullscreen 状态', () => {
+    expect(document.fullscreenEnabled).toBe(true);
+    // iframe 是独立 realm（真实浏览器与 jsdom 皆然），各自由帧内脚本实例
+    // 安装 hook；帧内语义已由 core 层的 enabled 用例覆盖。
+  });
+});
+
+describe('CSS rewriting integration', () => {
+  it('现有 style 标签被重写', () => {
+    const style = document.createElement('style');
+    style.textContent = 'div:fullscreen { color: red; }';
+    document.head.appendChild(style);
+    installCss(window, document);
+    expect(style.textContent).not.toContain(':fullscreen');
+    expect(style.textContent).toContain('.fp-fullscreen');
+  });
+
+  it('后续 JS 添加的 style 标签被重写（MutationObserver）', async () => {
+    installCss(window, document);
+    const style = document.createElement('style');
+    style.textContent = 'video:-webkit-full-screen { width: 100%; }';
+    document.head.appendChild(style);
+    await flush();
+    expect(style.textContent).toContain('video.fp-fullscreen');
+    expect(style.textContent).not.toContain('-webkit-full-screen');
+  });
+
+  it('querySelector 对 :fullscreen 选择器生效（端到端）', async () => {
+    installCss(window, document);
+    const div = document.createElement('div');
+    document.body.appendChild(div);
+    await requestFullscreen(document, div);
+    expect(document.querySelector('div:fullscreen')).toBe(div);
+    expect(div.matches(':fullscreen')).toBe(true);
+    expect(document.querySelector('div:not(:fullscreen)')).toBeNull();
+    expect(div.closest(':fullscreen')).toBe(div);
+  });
+});
+
+describe('state hooks', () => {
+  it('onExit 收到刚退出的元素（iframe 级联退出的依据）', async () => {
+    const { setStateHooks } = await import('../src/core.ts');
+    const div = document.createElement('div');
+    document.body.appendChild(div);
+    const seen: (Element | null)[] = [];
+    setStateHooks(document, {
+      onEnter: () => {},
+      onExit: prev => seen.push(prev),
+    });
+    await requestFullscreen(document, div);
+    await exitFullscreen(document);
+    expect(seen).toEqual([div]);
+  });
+});

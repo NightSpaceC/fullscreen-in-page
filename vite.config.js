@@ -7,7 +7,10 @@ export default defineConfig({
     monkey({
       entry: 'src/main.ts',
       userscript: {
-        match: [],
+        // 页面上下文执行（无沙箱），hook 才能被站点代码感知。
+        grant: 'none',
+        'run-at': 'document-start',
+        match: ['*://*/*'],
         require: [],
         resource: {},
         connect: [],
