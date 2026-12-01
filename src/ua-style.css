@@ -26,13 +26,13 @@ html.fp-fullscreen-ancestor {
   position: static !important;
   opacity: 1 !important;
   transform: none !important;
-  -webkit-mask: none !important;
+  mask: none !important;
   clip: none !important;
-  -webkit-filter: none !important;
+  filter: none !important;
   transition: none !important;
   -webkit-box-reflect: none !important;
-  -webkit-perspective: none !important;
-  -webkit-transform-style: flat !important;
+  perspective: none !important;
+  transform-style: flat !important;
 }
 
 /* --- 媒体元素 --- */
