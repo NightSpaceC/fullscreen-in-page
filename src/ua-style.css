@@ -15,6 +15,26 @@
   background-color: white;
 }
 
+/* --- 祖先链复位：清除会建立层叠上下文 / 裁剪内容的属性，
+     避免内层全屏元素被包裹而盖不住页面其它元素 --- */
+html.fp-fullscreen-ancestor {
+  overflow: hidden !important;
+}
+
+.fp-fullscreen-ancestor:not(iframe) {
+  z-index: auto !important;
+  position: static !important;
+  opacity: 1 !important;
+  transform: none !important;
+  -webkit-mask: none !important;
+  clip: none !important;
+  -webkit-filter: none !important;
+  transition: none !important;
+  -webkit-box-reflect: none !important;
+  -webkit-perspective: none !important;
+  -webkit-transform-style: flat !important;
+}
+
 /* --- 媒体元素 --- */
 video.fp-fullscreen,
 audio.fp-fullscreen {

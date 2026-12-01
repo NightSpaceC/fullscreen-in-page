@@ -3,10 +3,14 @@ import { exitFullscreen, getFullscreenElement, getFullscreenEnabled, requestFull
 import { rewriteSelector, installCss, rewriteCssText } from '../src/css.ts';
 import { installHooks } from '../src/hooks.ts';
 
-beforeEach(() => {
+beforeEach(async () => {
   document.body.innerHTML = '';
   document.querySelectorAll('style, link').forEach(el => el.remove());
   installHooks(window);
+  // 用例间共享同一 document：清理上一用例残留的全屏状态。
+  if (document.fullscreenElement !== null) {
+    await exitFullscreen(document).catch(() => {});
+  }
 });
 
 const flush = (): Promise<void> =>
@@ -48,20 +52,46 @@ describe('requestFullscreen / exitFullscreen', () => {
     await p;
     expect(getFullscreenElement(document)).toBe(div);
     expect(div.classList.contains('fp-fullscreen')).toBe(true);
-    expect(document.documentElement.className).not.toContain('fp-');
-    expect(document.body.className).not.toContain('fp-');
   });
 
-  it('切换全屏元素时清理旧类', async () => {
+  it('祖先链获得 fp-fullscreen-ancestor，退出后清除', async () => {
+    const wrap = document.createElement('div');
+    const div = document.createElement('div');
+    wrap.appendChild(div);
+    document.body.appendChild(wrap);
+    await requestFullscreen(document, div);
+    expect(div.classList.contains('fp-fullscreen-ancestor')).toBe(false);
+    expect(wrap.classList.contains('fp-fullscreen-ancestor')).toBe(true);
+    expect(document.body.classList.contains('fp-fullscreen-ancestor')).toBe(true);
+    expect(document.documentElement.classList.contains('fp-fullscreen-ancestor')).toBe(true);
+    await exitFullscreen(document);
+    expect(wrap.classList.contains('fp-fullscreen-ancestor')).toBe(false);
+    expect(document.documentElement.classList.contains('fp-fullscreen-ancestor')).toBe(false);
+  });
+
+  it('新元素请求全屏时顶替旧元素（旧元素自动退出）', async () => {
     const a = document.createElement('div');
     const b = document.createElement('div');
     document.body.append(a, b);
     await requestFullscreen(document, a);
     await requestFullscreen(document, b);
+    expect(getFullscreenElement(document)).toBe(b);
     expect(a.classList.contains('fp-fullscreen')).toBe(false);
     expect(b.classList.contains('fp-fullscreen')).toBe(true);
     await exitFullscreen(document);
     expect(b.classList.contains('fp-fullscreen')).toBe(false);
+    expect(getFullscreenElement(document)).toBeNull();
+  });
+
+  it('切换全屏元素时旧元素与新元素各收到一次 fullscreenchange', async () => {
+    const a = document.createElement('div');
+    const b = document.createElement('div');
+    document.body.append(a, b);
+    await requestFullscreen(document, a);
+    const targets: EventTarget[] = [];
+    document.addEventListener('fullscreenchange', e => targets.push(e.target!));
+    await requestFullscreen(document, b);
+    expect(targets).toEqual([a, b]);
   });
 
   it('fullscreenchange 在元素上派发并冒泡到 document', async () => {

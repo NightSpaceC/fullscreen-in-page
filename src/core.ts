@@ -1,11 +1,12 @@
 /**
  * core.ts — 页面内全屏状态机。
  *
- * 每个文档维护一个「fullscreen 元素」，切换时同步 fp-fullscreen 类，
- * 并按规范派发 fullscreenchange / fullscreenerror。
+ * 每个文档维护一个「fullscreen 元素」，切换时同步 fp-fullscreen /
+ * fp-fullscreen-ancestor 类，并按规范派发 fullscreenchange / fullscreenerror。
  */
 
 export const fpClass = 'fp-fullscreen';
+export const fpAncestorClass = 'fp-fullscreen-ancestor';
 
 interface StateHooks {
   /** 进入全屏后回调（本帧），el 为新 fullscreen 元素 */
@@ -64,10 +65,23 @@ const getFullscreenEnabled = (doc: Document): boolean => {
 
 const addClasses = (el: Element): void => {
   el.classList.add(fpClass);
+  // 祖先链复位：内层全屏元素可能被低显示优先级的层叠上下文包裹
+  // （transform / filter / opacity 等会产生新上下文的祖先），不清除
+  // 就无法覆盖页面其它元素。对应 Chromium 的 :-webkit-full-screen-ancestor。
+  let parent = el.parentElement;
+  while (parent !== null) {
+    parent.classList.add(fpAncestorClass);
+    parent = parent.parentElement;
+  }
 };
 
 const removeClasses = (el: Element): void => {
   el.classList.remove(fpClass);
+  let parent = el.parentElement;
+  while (parent !== null) {
+    parent.classList.remove(fpAncestorClass);
+    parent = parent.parentElement;
+  }
 };
 
 /* -------------------------------- 事件 ------------------------------------ */
@@ -97,7 +111,10 @@ const applyTransition = (doc: Document, newEl: Element | null): void => {
   if (newEl !== null) addClasses(newEl);
   fullscreenElements.set(doc, newEl);
 
-  fireFullscreenEvent('fullscreenchange', newEl ?? oldEl, doc);
+  // 旧元素退出、新元素进入，二者都发生了转换：各派发一次（规范对链上
+  // 每个转换的元素都追加 fullscreenchange）。
+  if (oldEl !== null && oldEl !== newEl) fireFullscreenEvent('fullscreenchange', oldEl, doc);
+  if (newEl !== null) fireFullscreenEvent('fullscreenchange', newEl, doc);
   const hooks = hooksMap.get(doc);
   if (newEl !== null) hooks?.onEnter(newEl);
   else hooks?.onExit(oldEl);
