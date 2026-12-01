@@ -9,6 +9,9 @@
  */
 
 import { exitFullscreen, getFullscreenElement, requestFullscreen, setStateHooks } from '@/core.js';
+import logger from '@/utils/logger.js';
+
+const log = logger.child({ module: 'frames' });
 
 const fpMsgMarker = 'fullscreen-in-page';
 
@@ -58,6 +61,7 @@ const installFrames = (win: typeof window, doc: Document): void => {
 
     if (event.source === parent) {
       // 父→子：要求本帧退出全屏。
+      log.debug({ type: event.data.type }, 'message from parent');
       if (event.data.type === 'exit-from-father' && getFullscreenElement(doc) !== null) {
         exitFullscreen(doc).catch(catchIgnore);
       }
@@ -66,7 +70,11 @@ const installFrames = (win: typeof window, doc: Document): void => {
 
     // 子→父：找到 contentWindow 匹配的 iframe，将其作为本帧的全屏元素。
     const iframe = findChildFrame(doc, event.source);
-    if (iframe === null) return;
+    if (iframe === null) {
+      log.debug({ type: event.data.type }, 'child message from unknown frame, ignored');
+      return;
+    }
+    log.debug({ type: event.data.type, frame: iframe.id || 'anonymous' }, 'message from child frame');
     if (event.data.type === 'enter') {
       if (getFullscreenElement(doc) !== iframe) requestFullscreen(doc, iframe).catch(catchIgnore);
     } else if (event.data.type === 'exit-from-child') {

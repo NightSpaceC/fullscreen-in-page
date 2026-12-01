@@ -5,8 +5,12 @@
  * fp-fullscreen-ancestor 类，并按规范派发 fullscreenchange / fullscreenerror。
  */
 
+import logger from '@/utils/logger.js';
+
 export const fpClass = 'fp-fullscreen';
 export const fpAncestorClass = 'fp-fullscreen-ancestor';
+
+const log = logger.child({ module: 'core' });
 
 interface StateHooks {
   /** 进入全屏后回调（本帧），el 为新 fullscreen 元素 */
@@ -104,6 +108,12 @@ const setStateHooks = (doc: Document, hooks: StateHooks): void => {
   hooksMap.set(doc, hooks);
 };
 
+const describeEl = (el: Element): string => {
+  const { id } = el;
+  const cls = el.className && typeof el.className === 'string' ? `.${el.className.split(/\s+/u).join('.')}` : '';
+  return `${el.tagName.toLowerCase()}${id !== '' ? `#${id}` : ''}${cls}`;
+};
+
 const applyTransition = (doc: Document, newEl: Element | null): void => {
   const oldEl = getFullscreenElement(doc);
   if (oldEl === newEl) return;
@@ -118,6 +128,7 @@ const applyTransition = (doc: Document, newEl: Element | null): void => {
   const hooks = hooksMap.get(doc);
   if (newEl !== null) hooks?.onEnter(newEl);
   else hooks?.onExit(oldEl);
+  log.debug({ entering: newEl === null ? null : describeEl(newEl), exiting: oldEl === null ? null : describeEl(oldEl) }, 'fullscreen transition applied');
 };
 
 const queueTransition = (doc: Document, newEl: Element | null): Promise<void> =>
@@ -149,20 +160,24 @@ const rejectError = (doc: Document, el: Element | null): Promise<never> => {
     fireFullscreenEvent('fullscreenerror', el, doc);
   }, 0);
   const error = new TypeError('Fullscreen request denied (in-page fullscreen is disabled for this document)');
+  log.warn({ target: el === null ? null : describeEl(el) }, 'fullscreen request rejected');
   return Promise.reject(error);
 };
 
 /** Element.requestFullscreen() 的核心实现 */
 const requestFullscreen = (doc: Document, el: Element): Promise<void> => {
   if (!el.isConnected || el.ownerDocument !== doc) {
+    log.warn({ target: describeEl(el), connected: el.isConnected }, 'requestFullscreen: element not connected');
     return rejectError(doc, el);
   }
   if (!getFullscreenEnabled(doc)) {
+    log.warn({ target: describeEl(el) }, 'requestFullscreen: fullscreen disabled for this document');
     return rejectError(doc, el);
   }
   if (getFullscreenElement(doc) === el) {
     return Promise.resolve();
   }
+  log.debug({ target: describeEl(el) }, 'requestFullscreen queued');
   return queueTransition(doc, el);
 };
 
@@ -170,6 +185,7 @@ const requestFullscreen = (doc: Document, el: Element): Promise<void> => {
 const exitFullscreen = (doc: Document): Promise<void> => {
   const el = getFullscreenElement(doc);
   if (el === null) {
+    log.warn('exitFullscreen: no fullscreen element');
     const error = new TypeError('Failed to exit fullscreen: document has no fullscreen element');
     return Promise.reject(error);
   }

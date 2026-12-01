@@ -13,8 +13,11 @@
 import postcss from 'postcss';
 
 import { rewriteSelector } from '@/selector.js';
+import logger from '@/utils/logger.js';
 
 import uaStyle from '@/assets/ua-style.css?raw';
+
+const log = logger.child({ module: 'css' });
 
 const styleId = 'fullscreen-in-page-ua-style';
 
@@ -26,6 +29,7 @@ const injectUaStyle = (doc: Document): void => {
   style.id = styleId;
   style.textContent = uaStyle;
   doc.head.appendChild(style);
+  log.info('UA stylesheet injected');
 };
 
 /* ------------------------------ CSSOM 重写 -------------------------------- */
@@ -62,8 +66,6 @@ const rewriteSheet = (sheet: CSSStyleSheet): void => {
   }
 };
 
-const noop = (): void => {};
-
 /* --------------------------- CSS 文本重写（PostCSS） ----------------------- */
 
 const rewriteCssText = (css: string): string => {
@@ -76,7 +78,8 @@ const rewriteCssText = (css: string): string => {
       }
     });
     return root.toString();
-  } catch {
+  } catch (error) {
+    log.warn({ error }, 'PostCSS failed to parse stylesheet, keeping original');
     return css; // PostCSS 解析失败：保留原文，不干扰站点。
   }
 };
@@ -106,8 +109,11 @@ const processLinkElement = (link: HTMLLinkElement): void => {
       style.setAttribute('data-fp-rewritten-link', link.href);
       style.textContent = rewriteCssText(text);
       link.replaceWith(style);
+      log.debug({ href: link.href }, 'cross-origin stylesheet replaced with rewritten inline style');
     })
-    .catch(noop); // fetch 失败（无 CORS 等）：保留原 link，不影响站点。
+    .catch((error: unknown) => {
+      log.debug({ href: link.href, error }, 'stylesheet fetch failed, keeping original link');
+    });
 };
 
 const processStyleElement = (style: HTMLStyleElement): void => {
@@ -116,6 +122,7 @@ const processStyleElement = (style: HTMLStyleElement): void => {
   const rewritten = rewriteCssText(text);
   if (rewritten !== text) {
     style.textContent = rewritten;
+    log.debug('style element rewritten');
   }
 };
 
@@ -203,11 +210,43 @@ const installSelectorHooks = (win: typeof window): void => {
 
 /* -------------------------------- 总装 ------------------------------------ */
 
+/**
+ * document-start 时 doc.head 可能为 null（此前会导致 appendChild 抛异常、
+ * 中断 main.ts 后续装配，Esc 监听因此失效）。此处把依赖 DOM 结构的部分
+ * 推迟到 head 可用时执行；选择器 API hook 不依赖 DOM，立即安装。
+ */
 const installCss = (win: typeof window, doc: Document): void => {
-  injectUaStyle(doc);
-  scanDocumentStyles(doc);
-  installStyleObserver(doc);
   installSelectorHooks(win);
+  log.debug('selector API hooks installed');
+
+  const installDomParts = (): void => {
+    try {
+      injectUaStyle(doc);
+      scanDocumentStyles(doc);
+      installStyleObserver(doc);
+    } catch (error) {
+      log.error({ error }, 'CSS install failed');
+    }
+  };
+
+  // document-start 时 head 可能为 null（TS 类型未体现），此分支即为此情形。
+  // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition
+  if (doc.head !== null) {
+    installDomParts();
+    return;
+  }
+  log.debug('document.head is null at document-start, deferring CSS install');
+  const onReady = (): void => {
+    doc.removeEventListener('readystatechange', onReady);
+    // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition
+    if (doc.head !== null) {
+      installDomParts();
+    } else {
+      setTimeout(installDomParts, 0);
+    }
+  };
+  doc.addEventListener('readystatechange', onReady);
+  doc.addEventListener('DOMContentLoaded', onReady, { once: true });
 };
 
 export { rewriteSelector, containsFullscreenPseudo, rewriteCssText, injectUaStyle, installCss };

@@ -5,7 +5,10 @@
  * 每个帧（每个 realm）由各自的脚本实例安装。
  */
 
-import { exitFullscreen as exitFullscreenCore, getFullscreenElement, getFullscreenEnabled, getRootFullscreenElement, requestFullscreen as requestFullscreenCore } from './core.ts';
+import { exitFullscreen as exitFullscreenCore, getFullscreenElement, getFullscreenEnabled, getRootFullscreenElement, requestFullscreen as requestFullscreenCore } from '@/core.js';
+import logger from '@/utils/logger.js';
+
+const log = logger.child({ module: 'hooks' });
 
 const installHooks = (win: typeof window): void => {
   /* ---- Element.requestFullscreen() ---- */
@@ -49,6 +52,8 @@ const installHooks = (win: typeof window): void => {
     },
     configurable: true,
   });
+
+  log.debug('Fullscreen API hooks installed');
 };
 
 export { installHooks };
