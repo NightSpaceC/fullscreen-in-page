@@ -6,70 +6,6 @@ import eslintConfigPrettier from 'eslint-config-prettier/flat';
 
 import idMatch from 'eslint-plugin-id-match';
 
-const tamperMonkey = {
-  // eslint-disable-next-line id-match/properties-match
-  Tampermonkey: 'readonly',
-  unsafeWindow: 'writable',
-  // eslint-disable-next-line id-match/properties-match
-  GM_addElement: 'readonly',
-  // eslint-disable-next-line id-match/properties-match
-  GM_addStyle: 'readonly',
-  // eslint-disable-next-line id-match/properties-match
-  GM_setValue: 'readonly',
-  // eslint-disable-next-line id-match/properties-match
-  GM_setValues: 'readonly',
-  // eslint-disable-next-line id-match/properties-match
-  GM_addValueChangeListener: 'readonly',
-  // eslint-disable-next-line id-match/properties-match
-  GM_removeValueChangeListener: 'readonly',
-  // eslint-disable-next-line id-match/properties-match
-  GM_getValue: 'readonly',
-  // eslint-disable-next-line id-match/properties-match
-  GM_getValues: 'readonly',
-  // eslint-disable-next-line id-match/properties-match
-  GM_deleteValue: 'readonly',
-  // eslint-disable-next-line id-match/properties-match
-  GM_deleteValues: 'readonly',
-  // eslint-disable-next-line id-match/properties-match
-  GM_listValues: 'readonly',
-  // eslint-disable-next-line id-match/properties-match
-  GM_getResourceText: 'readonly',
-  // eslint-disable-next-line id-match/properties-match
-  GM_getResourceURL: 'readonly',
-  // eslint-disable-next-line id-match/properties-match
-  GM_registerMenuCommand: 'readonly',
-  // eslint-disable-next-line id-match/properties-match
-  GM_unregisterMenuCommand: 'readonly',
-  // eslint-disable-next-line id-match/properties-match
-  GM_xmlhttpRequest: 'readonly',
-  // eslint-disable-next-line id-match/properties-match
-  GM_download: 'readonly',
-  // eslint-disable-next-line id-match/properties-match
-  GM_saveTab: 'readonly',
-  // eslint-disable-next-line id-match/properties-match
-  GM_getTab: 'readonly',
-  // eslint-disable-next-line id-match/properties-match
-  GM_getTabs: 'readonly',
-  // eslint-disable-next-line id-match/properties-match
-  GM_info: 'writable',
-  // eslint-disable-next-line id-match/properties-match
-  GM_log: 'readonly',
-  // eslint-disable-next-line id-match/properties-match
-  GM_openInTab: 'readonly',
-  // eslint-disable-next-line id-match/properties-match
-  GM_notification: 'readonly',
-  // eslint-disable-next-line id-match/properties-match
-  GM_setClipboard: 'readonly',
-  // eslint-disable-next-line id-match/properties-match
-  GM_webRequest: 'readonly',
-  // eslint-disable-next-line id-match/properties-match
-  GM_cookie: 'writable',
-  // eslint-disable-next-line id-match/properties-match
-  GM_audio: 'writable',
-  // eslint-disable-next-line id-match/properties-match
-  GM: 'readonly',
-};
-
 export default defineConfig([
   {
     ignores: ['dist/**'],
@@ -413,6 +349,6 @@ export default defineConfig([
 
   {
     files: ['**/*.{js,mjs,cjs,jsx,ts,mts,cts,tsx}'],
-    languageOptions: { globals: { ...globals.browser, ...tamperMonkey } },
+    languageOptions: { globals: { ...globals.browser } },
   },
 ]);

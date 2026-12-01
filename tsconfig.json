@@ -20,9 +20,14 @@
     "moduleResolution": "nodenext",
     "noResolve": false,
     "noUncheckedSideEffectImports": true,
+    "paths": {
+      "#GM": ["./node_modules/vite-plugin-monkey/dist/client/index.d.ts"],
+
+      "@/*": ["./src/*"]
+    },
     "resolveJsonModule": false,
     "rewriteRelativeImportExtensions": true,
-    "types": ["tampermonkey", "vite/client"],
+    "types": ["vite/client"],
 
     // Emit
     "importHelpers": true,

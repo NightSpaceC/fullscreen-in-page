@@ -7,7 +7,8 @@
  *   子→父  { marker, type: 'enter' | 'exit-from-child' }
  *   父→子  { marker, type: 'exit-from-father' }
  */
-import { exitFullscreen, getFullscreenElement, requestFullscreen, setStateHooks } from './core.ts';
+
+import { exitFullscreen, getFullscreenElement, requestFullscreen, setStateHooks } from '@/core.js';
 
 const fpMsgMarker = 'fullscreen-in-page';
 

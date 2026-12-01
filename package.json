@@ -9,7 +9,6 @@
     "preview": "vite preview"
   },
   "devDependencies": {
-    "@types/tampermonkey": "^5.5.0",
     "eslint": "^10.16.0",
     "eslint-config-prettier": "^10.1.9",
     "eslint-plugin-id-match": "github:NightSpaceC/eslint-plugin-id-match#master",
@@ -24,6 +23,7 @@
   },
   "dependencies": {
     "css-selector-parser": "^3.3.0",
+    "pino": "^10.4.0",
     "postcss": "^8.5.34"
   }
 }

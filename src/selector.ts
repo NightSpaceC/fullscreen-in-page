@@ -4,8 +4,10 @@
  * 把标准伪类 :fullscreen 精确替换为类 .fp-fullscreen（只匹配标准伪类，
  * 不匹配任何私有扩展）。解析失败时原样返回，绝不干扰站点。
  */
+
 import { createParser, render } from 'css-selector-parser';
-import { fpClass } from './core.ts';
+
+import { fpClass } from '@/core.js';
 
 const parseSelector = createParser({ syntax: 'progressive' });
 

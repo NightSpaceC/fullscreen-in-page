@@ -1,10 +1,11 @@
 /**
- * main.ts — 入口：在页面上下文（@grant none）安装全部替换。
+ * main.ts — 入口：在页面上下文安装全部替换。
  */
-import { installCss } from './css.ts';
-import { installFrames } from './frames.ts';
-import { installHooks } from './hooks.ts';
-import { exitFullscreen } from './core.ts';
+
+import { installCss } from '@/css.js';
+import { installFrames } from '@/frames.js';
+import { installHooks } from '@/hooks.js';
+import { exitFullscreen } from '@/core.js';
 
 const win = window;
 const doc = window.document;

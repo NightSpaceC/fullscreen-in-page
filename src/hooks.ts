@@ -1,9 +1,10 @@
 /**
  * hooks.ts — 劫持 Fullscreen API 入口。
  *
- * @grant none 下脚本运行于页面上下文，直接改 prototype 即可让站点代码感知。
+ * 脚本运行于页面上下文，直接改 prototype 即可让站点代码感知。
  * 每个帧（每个 realm）由各自的脚本实例安装。
  */
+
 import { exitFullscreen as exitFullscreenCore, getFullscreenElement, getFullscreenEnabled, getRootFullscreenElement, requestFullscreen as requestFullscreenCore } from './core.ts';
 
 const installHooks = (win: typeof window): void => {

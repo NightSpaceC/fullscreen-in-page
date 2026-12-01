@@ -13,6 +13,7 @@ export default defineConfig({
         'run-at': 'document-start',
         connect: [],
       },
+      clientAlias: '#GM',
     }),
   ],
   resolve: {

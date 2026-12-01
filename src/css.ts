@@ -9,9 +9,12 @@
  *      否则放弃（罕见情形，不破坏站点）
  *    - 涉及选择器的 DOM API（querySelector / matches / closest 等）
  */
+
 import postcss from 'postcss';
-import uaStyle from './ua-style.css?raw';
-import { rewriteSelector } from './selector.ts';
+
+import { rewriteSelector } from '@/selector.js';
+
+import uaStyle from '@/assets/ua-style.css?raw';
 
 const styleId = 'fullscreen-in-page-ua-style';
 
